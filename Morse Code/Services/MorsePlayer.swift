@@ -20,6 +20,7 @@ final class MorsePlayer {
     private let torch = TorchController()
     private var playbackTask: Task<Void, Never>?
     private var previousScreenBrightness: CGFloat?
+    private var brightnessRestoreTask: Task<Void, Never>?
 
     func play(_ source: String, output: SignalOutput, wpm: Double, displayText: String?) {
         stop()
@@ -125,14 +126,24 @@ final class MorsePlayer {
     }
 
     private func beginScreenOutput() {
-        guard previousScreenBrightness == nil else { return }
-        previousScreenBrightness = UIScreen.main.brightness
+        brightnessRestoreTask?.cancel()
+        brightnessRestoreTask = nil
+        if previousScreenBrightness == nil {
+            previousScreenBrightness = UIScreen.main.brightness
+        }
         UIScreen.main.brightness = 1
     }
 
     private func restoreScreenBrightness() {
         guard let previousScreenBrightness else { return }
         UIScreen.main.brightness = previousScreenBrightness
-        self.previousScreenBrightness = nil
+        brightnessRestoreTask?.cancel()
+        brightnessRestoreTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
+            UIScreen.main.brightness = previousScreenBrightness
+            self.previousScreenBrightness = nil
+            self.brightnessRestoreTask = nil
+        }
     }
 }
