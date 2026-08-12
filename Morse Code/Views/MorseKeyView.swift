@@ -100,87 +100,50 @@ struct MorseKeyView: View {
             let height = proxy.size.height
             let isPressed = pressStartedAt != nil
 
-            ZStack {
-                RoundedRectangle(cornerRadius: width * 0.09)
-                    .fill(.thinMaterial)
-                    .frame(width: width * 0.88, height: height * 0.26)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: width * 0.09)
-                            .stroke(
-                                LinearGradient(
-                                    colors: [.cyan.opacity(0.75), .blue.opacity(0.18)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 2
-                            )
-                    }
-                    .shadow(color: .cyan.opacity(0.16), radius: 24, y: 12)
-                    .position(x: width * 0.5, y: height * 0.68)
+            VStack(spacing: height * 0.08) {
+                ZStack {
+                    Capsule()
+                        .fill(.thinMaterial)
+                        .overlay {
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            .white.opacity(isPressed ? 0.25 : 0.16),
+                                            .cyan.opacity(isPressed ? 0.24 : 0.10),
+                                            .blue.opacity(0.06)
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        }
+                        .overlay {
+                            Capsule()
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [.white.opacity(0.65), .cyan.opacity(0.42), .blue.opacity(0.12)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 2
+                                )
+                        }
 
-                RoundedRectangle(cornerRadius: width * 0.025)
-                    .fill(Color.primary.opacity(0.16))
-                    .frame(width: width * 0.16, height: height * 0.16)
-                    .position(x: width * 0.30, y: height * 0.58)
-
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(white: 0.34), Color(white: 0.08)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .frame(width: width * 0.55, height: height * 0.075)
-                    .overlay {
+                    HStack(spacing: width * 0.09) {
+                        Circle()
+                            .fill(isPressed ? Color.white : Color.cyan)
+                            .frame(width: width * 0.15, height: width * 0.15)
                         Capsule()
-                            .stroke(.white.opacity(0.16), lineWidth: 1)
+                            .fill(isPressed ? Color.white : Color.cyan)
+                            .frame(width: width * 0.34, height: width * 0.15)
                     }
-                    .rotationEffect(.degrees(isPressed ? 7 : -7), anchor: .leading)
-                    .position(x: width * 0.56, y: height * 0.46)
-                    .shadow(color: .black.opacity(0.24), radius: 8, y: 6)
-
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [.cyan.opacity(0.95), .blue],
-                            center: .topLeading,
-                            startRadius: 0,
-                            endRadius: width * 0.13
-                        )
-                    )
-                    .frame(width: width * 0.24)
-                    .overlay {
-                        Circle()
-                            .stroke(.white.opacity(0.45), lineWidth: 2)
-                            .padding(3)
-                    }
-                    .shadow(color: .cyan.opacity(isPressed ? 0.7 : 0.32), radius: isPressed ? 24 : 14)
-                    .position(
-                        x: width * 0.80,
-                        y: height * (isPressed ? 0.47 : 0.34)
-                    )
-
-                Circle()
-                    .fill(Color(white: 0.12))
-                    .frame(width: width * 0.12)
-                    .overlay {
-                        Circle()
-                            .stroke(.cyan.opacity(0.55), lineWidth: 2)
-                            .padding(4)
-                    }
-                    .position(x: width * 0.30, y: height * 0.49)
-
-                VStack(spacing: height * 0.025) {
-                    Capsule()
-                        .fill(isPressed ? Color.cyan : Color.secondary.opacity(0.38))
-                        .frame(width: width * 0.12, height: height * 0.025)
-                        .shadow(color: .cyan.opacity(isPressed ? 0.8 : 0), radius: 10)
-                    Capsule()
-                        .fill(Color.primary.opacity(0.2))
-                        .frame(width: width * 0.08, height: height * 0.035)
+                    .shadow(color: .cyan.opacity(isPressed ? 0.85 : 0.48), radius: isPressed ? 24 : 14)
                 }
-                .position(x: width * 0.75, y: height * 0.61)
+                .frame(width: width * 0.92, height: height * 0.54)
+                .scaleEffect(isPressed ? 0.97 : 1)
+                .offset(y: isPressed ? 8 : 0)
+                .shadow(color: .cyan.opacity(isPressed ? 0.32 : 0.16), radius: isPressed ? 32 : 22, y: 14)
 
                 VStack(spacing: 4) {
                     Text(isPressed ? "發報中" : "按住發報")
@@ -189,10 +152,10 @@ struct MorseKeyView: View {
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                 }
-                .position(x: width * 0.5, y: height * 0.88)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(.snappy(duration: 0.16), value: isPressed)
-            .contentShape(RoundedRectangle(cornerRadius: width * 0.12))
+            .contentShape(Rectangle())
             .gesture(keyGesture)
             .accessibilityLabel("摩斯電鍵")
             .accessibilityHint("短按輸入點，長按輸入劃")
