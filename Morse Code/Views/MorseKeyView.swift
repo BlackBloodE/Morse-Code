@@ -1,0 +1,215 @@
+import SwiftUI
+
+struct MorseKeyView: View {
+    let player: MorsePlayer
+    @State private var language = LocalLanguageService()
+    @State private var rawCode = ""
+    @State private var output = SignalOutput.screen
+    @State private var wpm = 12.0
+    @State private var showConvertedText = true
+    @State private var useLocalLLM = false
+    @State private var targetLanguage = NaturalLanguageTarget.system
+    @State private var naturalText = ""
+    @State private var errorMessage: String?
+    @State private var pressStartedAt: Date?
+    @State private var gapTask: Task<Void, Never>?
+
+    private var decodedText: String {
+        MorseCodec.decode(rawCode)
+    }
+
+    private var displayText: String? {
+        guard showConvertedText else { return nil }
+        return naturalText.isEmpty ? decodedText : naturalText
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("摩斯源碼")
+                        .font(.headline)
+                    Text(rawCode.isEmpty ? "按住下方電鍵開始輸入" : rawCode)
+                        .font(.title2.monospaced())
+                        .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
+                        .padding()
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
+                        .textSelection(.enabled)
+
+                    Toggle("顯示轉換後文字", isOn: $showConvertedText)
+                    if showConvertedText, !decodedText.isEmpty {
+                        Text(decodedText)
+                            .font(.title3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if showConvertedText, !naturalText.isEmpty {
+                        Text("自然語言")
+                            .font(.headline)
+                        Text(naturalText)
+                            .font(.title3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    Toggle("使用本地 LLM 轉成自然語言", isOn: $useLocalLLM)
+                        .onChange(of: useLocalLLM) { _, _ in naturalText = "" }
+                    if useLocalLLM {
+                        Label(
+                            language.availabilityMessage,
+                            systemImage: language.isAvailable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(language.isAvailable ? Color.green : Color.secondary)
+
+                        Picker("目標語言", selection: $targetLanguage) {
+                            ForEach(NaturalLanguageTarget.allCases) { target in
+                                Text(target.rawValue).tag(target)
+                            }
+                        }
+
+                        Button {
+                            Task { await renderNaturalLanguage() }
+                        } label: {
+                            if language.isProcessing {
+                                ProgressView().frame(maxWidth: .infinity)
+                            } else {
+                                Text("轉成自然語言").frame(maxWidth: .infinity)
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(decodedText.isEmpty || decodedText.contains("�") || language.isProcessing)
+                    }
+                }
+
+                Circle()
+                    .fill(pressStartedAt == nil ? Color.accentColor.gradient : Color.orange.gradient)
+                    .frame(width: 190, height: 190)
+                    .overlay {
+                        VStack(spacing: 6) {
+                            Image(systemName: "hand.tap.fill")
+                                .font(.largeTitle)
+                            Text("按住發報")
+                                .font(.title2.bold())
+                            Text("短按為點，長按為劃")
+                                .font(.caption)
+                        }
+                        .foregroundStyle(.white)
+                    }
+                    .contentShape(Circle())
+                    .gesture(keyGesture)
+                    .accessibilityLabel("摩斯電鍵")
+                    .accessibilityHint("短按輸入點，長按輸入劃")
+                    .accessibilityAction(named: "輸入點") { appendSymbol(".") }
+                    .accessibilityAction(named: "輸入劃") { appendSymbol("-") }
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 10)], spacing: 10) {
+                    Button("字母間隔") {
+                        cancelAutomaticGap()
+                        appendLetterGap()
+                    }
+                        .frame(maxWidth: .infinity)
+                    Button("單字間隔") {
+                        cancelAutomaticGap()
+                        appendWordGap()
+                    }
+                        .frame(maxWidth: .infinity)
+                    Button("刪除", systemImage: "delete.left") {
+                        cancelAutomaticGap()
+                        if !rawCode.isEmpty { rawCode.removeLast() }
+                    }
+                    .frame(maxWidth: .infinity)
+                    Button("清除", role: .destructive) {
+                        cancelAutomaticGap()
+                        rawCode = ""
+                    }
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+
+                SignalControls(
+                    player: player,
+                    output: $output,
+                    wpm: $wpm,
+                    code: rawCode,
+                    displayText: displayText
+                )
+            }
+            .padding()
+        }
+        .navigationTitle("摩斯密碼機")
+        .onChange(of: rawCode) { _, _ in naturalText = "" }
+        .onDisappear { cancelAutomaticGap() }
+        .alert("無法轉譯", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("好") { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private var keyGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard pressStartedAt == nil else { return }
+                cancelAutomaticGap()
+                pressStartedAt = Date()
+                player.overlayText = displayText
+                player.beginManualSignal(output: output)
+            }
+            .onEnded { _ in
+                guard let start = pressStartedAt else { return }
+                player.endManualSignal(output: output)
+                let duration = Date().timeIntervalSince(start)
+                let symbol: Character = duration < MorseTiming.unitDuration(wpm: wpm) * 2 ? "." : "-"
+                appendSymbol(symbol)
+                pressStartedAt = nil
+                scheduleAutomaticGap()
+            }
+    }
+
+    private func appendSymbol(_ symbol: Character) {
+        rawCode.append(symbol)
+    }
+
+    private func appendLetterGap() {
+        guard let last = rawCode.last, last == "." || last == "-" else { return }
+        rawCode.append(" ")
+    }
+
+    private func appendWordGap() {
+        let trimmed = rawCode.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, trimmed.last != "/" else { return }
+        rawCode = trimmed + " / "
+    }
+
+    private func scheduleAutomaticGap() {
+        cancelAutomaticGap()
+        let unit = MorseTiming.unitDuration(wpm: wpm)
+        gapTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(unit * 3))
+                appendLetterGap()
+                try await Task.sleep(for: .seconds(unit * 4))
+                appendWordGap()
+            } catch {
+                return
+            }
+        }
+    }
+
+    private func cancelAutomaticGap() {
+        gapTask?.cancel()
+        gapTask = nil
+    }
+
+    private func renderNaturalLanguage() async {
+        errorMessage = nil
+        do {
+            naturalText = try await language.naturalLanguage(from: decodedText, target: targetLanguage)
+        } catch {
+            naturalText = ""
+            errorMessage = error.localizedDescription
+        }
+    }
+}
