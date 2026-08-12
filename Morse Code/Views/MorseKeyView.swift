@@ -95,28 +95,110 @@ struct MorseKeyView: View {
     }
 
     private var keyButton: some View {
-        Circle()
-            .fill(pressStartedAt == nil ? Color.accentColor.gradient : Color.orange.gradient)
-            .overlay {
-                VStack(spacing: 8) {
-                    Image(systemName: "hand.tap.fill")
-                        .font(.system(size: 40, weight: .medium))
-                    Text(pressStartedAt == nil ? "按住發報" : "發報中")
-                        .font(.title2.bold())
-                    Text("短按 ·   長按 —")
-                        .font(.subheadline.monospaced())
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let height = proxy.size.height
+            let isPressed = pressStartedAt != nil
+
+            ZStack {
+                RoundedRectangle(cornerRadius: width * 0.09)
+                    .fill(.thinMaterial)
+                    .frame(width: width * 0.88, height: height * 0.26)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: width * 0.09)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [.cyan.opacity(0.75), .blue.opacity(0.18)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 2
+                            )
+                    }
+                    .shadow(color: .cyan.opacity(0.16), radius: 24, y: 12)
+                    .position(x: width * 0.5, y: height * 0.68)
+
+                RoundedRectangle(cornerRadius: width * 0.025)
+                    .fill(Color.primary.opacity(0.16))
+                    .frame(width: width * 0.16, height: height * 0.16)
+                    .position(x: width * 0.30, y: height * 0.58)
+
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(white: 0.34), Color(white: 0.08)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: width * 0.55, height: height * 0.075)
+                    .overlay {
+                        Capsule()
+                            .stroke(.white.opacity(0.16), lineWidth: 1)
+                    }
+                    .rotationEffect(.degrees(isPressed ? 7 : -7), anchor: .leading)
+                    .position(x: width * 0.56, y: height * 0.46)
+                    .shadow(color: .black.opacity(0.24), radius: 8, y: 6)
+
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [.cyan.opacity(0.95), .blue],
+                            center: .topLeading,
+                            startRadius: 0,
+                            endRadius: width * 0.13
+                        )
+                    )
+                    .frame(width: width * 0.24)
+                    .overlay {
+                        Circle()
+                            .stroke(.white.opacity(0.45), lineWidth: 2)
+                            .padding(3)
+                    }
+                    .shadow(color: .cyan.opacity(isPressed ? 0.7 : 0.32), radius: isPressed ? 24 : 14)
+                    .position(
+                        x: width * 0.80,
+                        y: height * (isPressed ? 0.47 : 0.34)
+                    )
+
+                Circle()
+                    .fill(Color(white: 0.12))
+                    .frame(width: width * 0.12)
+                    .overlay {
+                        Circle()
+                            .stroke(.cyan.opacity(0.55), lineWidth: 2)
+                            .padding(4)
+                    }
+                    .position(x: width * 0.30, y: height * 0.49)
+
+                VStack(spacing: height * 0.025) {
+                    Capsule()
+                        .fill(isPressed ? Color.cyan : Color.secondary.opacity(0.38))
+                        .frame(width: width * 0.12, height: height * 0.025)
+                        .shadow(color: .cyan.opacity(isPressed ? 0.8 : 0), radius: 10)
+                    Capsule()
+                        .fill(Color.primary.opacity(0.2))
+                        .frame(width: width * 0.08, height: height * 0.035)
                 }
-                .foregroundStyle(.white)
+                .position(x: width * 0.75, y: height * 0.61)
+
+                VStack(spacing: 4) {
+                    Text(isPressed ? "發報中" : "按住發報")
+                        .font(.headline)
+                    Text("短按 ·   長按 —")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                .position(x: width * 0.5, y: height * 0.88)
             }
-            .shadow(color: Color.accentColor.opacity(0.22), radius: 28, y: 12)
-            .scaleEffect(pressStartedAt == nil ? 1 : 0.96)
-            .animation(.snappy(duration: 0.18), value: pressStartedAt != nil)
-            .contentShape(Circle())
+            .animation(.snappy(duration: 0.16), value: isPressed)
+            .contentShape(RoundedRectangle(cornerRadius: width * 0.12))
             .gesture(keyGesture)
             .accessibilityLabel("摩斯電鍵")
             .accessibilityHint("短按輸入點，長按輸入劃")
             .accessibilityAction(named: "輸入點") { appendSymbol(".") }
             .accessibilityAction(named: "輸入劃") { appendSymbol("-") }
+        }
     }
 
     private var quickActions: some View {
