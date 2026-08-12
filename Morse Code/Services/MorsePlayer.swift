@@ -30,6 +30,8 @@ final class MorsePlayer {
     private var playbackTask: Task<Void, Never>?
     private var previousScreenBrightness: CGFloat?
     private var brightnessRestoreTask: Task<Void, Never>?
+    private var manualSignalStartedAt: Date?
+    private var manualEndTask: Task<Void, Never>?
 
     func play(_ source: String, output: SignalOutput, wpm: Double, displayText: String?) {
         stop()
@@ -74,19 +76,38 @@ final class MorsePlayer {
         }
         do {
             try setSignal(true, output: output)
+            manualSignalStartedAt = Date()
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     func endManualSignal(output: SignalOutput) {
-        try? setSignal(false, output: output)
-        restoreScreenBrightness()
+        guard let manualSignalStartedAt else { return }
+        self.manualSignalStartedAt = nil
+        let remaining = max(0, 0.1 - Date().timeIntervalSince(manualSignalStartedAt))
+        if output == .torch {
+            try? torch.setActive(false)
+        }
+        guard remaining > 0, output == .screen || soundEnabled else {
+            finishManualSignal(output: output)
+            return
+        }
+
+        manualEndTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(remaining))
+            guard !Task.isCancelled, let self else { return }
+            finishManualSignal(output: output)
+            manualEndTask = nil
+        }
     }
 
     func stop() {
         playbackTask?.cancel()
         playbackTask = nil
+        manualEndTask?.cancel()
+        manualEndTask = nil
+        manualSignalStartedAt = nil
         finishPlayback()
     }
 
@@ -145,6 +166,11 @@ final class MorsePlayer {
         if let error {
             errorMessage = error
         }
+    }
+
+    private func finishManualSignal(output: SignalOutput) {
+        try? setSignal(false, output: output)
+        restoreScreenBrightness()
     }
 
     private func beginScreenOutput() {
