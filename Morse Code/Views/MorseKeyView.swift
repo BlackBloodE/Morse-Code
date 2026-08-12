@@ -13,6 +13,7 @@ struct MorseKeyView: View {
     @State private var errorMessage: String?
     @State private var pressStartedAt: Date?
     @State private var gapTask: Task<Void, Never>?
+    @State private var showSettings = false
 
     private var decodedText: String {
         MorseCodec.decode(rawCode)
@@ -24,34 +25,160 @@ struct MorseKeyView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("摩斯源碼")
-                        .font(.headline)
-                    Text(rawCode.isEmpty ? "按住下方電鍵開始輸入" : rawCode)
-                        .font(.title2.monospaced())
-                        .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
-                        .padding()
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
-                        .textSelection(.enabled)
+        GeometryReader { proxy in
+            let keySize = min(proxy.size.width - 48, min(max(180, proxy.size.height - 260), 360))
 
+            ZStack {
+                Color(.systemGroupedBackground)
+                    .ignoresSafeArea()
+
+                VStack(spacing: 18) {
+                    statusCard
+                    Spacer(minLength: 0)
+                    keyButton
+                        .frame(width: keySize, height: keySize)
+                    Spacer(minLength: 0)
+                    quickActions
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+            }
+        }
+        .navigationTitle("電鍵")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("輸出與轉譯", systemImage: "gearshape") {
+                    showSettings = true
+                }
+            }
+        }
+        .sheet(isPresented: $showSettings) {
+            settingsSheet
+        }
+        .onChange(of: rawCode) { _, _ in naturalText = "" }
+        .onDisappear { cancelAutomaticGap() }
+        .alert("無法轉譯", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("好") { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private var statusCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(rawCode.isEmpty ? "等待輸入" : rawCode)
+                .font(.title2.monospaced().weight(.semibold))
+                .foregroundStyle(rawCode.isEmpty ? .secondary : .primary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .textSelection(.enabled)
+
+            if showConvertedText, !decodedText.isEmpty {
+                Text(naturalText.isEmpty ? decodedText : naturalText)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            } else if rawCode.isEmpty {
+                Text("按住電鍵開始發報")
+                    .font(.body)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+        .padding(16)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private var keyButton: some View {
+        Circle()
+            .fill(pressStartedAt == nil ? Color.accentColor.gradient : Color.orange.gradient)
+            .overlay {
+                VStack(spacing: 8) {
+                    Image(systemName: "hand.tap.fill")
+                        .font(.system(size: 40, weight: .medium))
+                    Text(pressStartedAt == nil ? "按住發報" : "發報中")
+                        .font(.title2.bold())
+                    Text("短按 ·   長按 —")
+                        .font(.subheadline.monospaced())
+                }
+                .foregroundStyle(.white)
+            }
+            .shadow(color: Color.accentColor.opacity(0.22), radius: 28, y: 12)
+            .scaleEffect(pressStartedAt == nil ? 1 : 0.96)
+            .animation(.snappy(duration: 0.18), value: pressStartedAt != nil)
+            .contentShape(Circle())
+            .gesture(keyGesture)
+            .accessibilityLabel("摩斯電鍵")
+            .accessibilityHint("短按輸入點，長按輸入劃")
+            .accessibilityAction(named: "輸入點") { appendSymbol(".") }
+            .accessibilityAction(named: "輸入劃") { appendSymbol("-") }
+    }
+
+    private var quickActions: some View {
+        HStack(spacing: 10) {
+            compactButton("字母", systemImage: "textformat") {
+                cancelAutomaticGap()
+                appendLetterGap()
+            }
+            compactButton("單字", systemImage: "space") {
+                cancelAutomaticGap()
+                appendWordGap()
+            }
+            compactButton("刪除", systemImage: "delete.left") {
+                cancelAutomaticGap()
+                if !rawCode.isEmpty { rawCode.removeLast() }
+            }
+            compactButton("清除", systemImage: "trash", role: .destructive) {
+                cancelAutomaticGap()
+                rawCode = ""
+            }
+        }
+    }
+
+    private func compactButton(
+        _ title: String,
+        systemImage: String,
+        role: ButtonRole? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(role: role, action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.body.weight(.semibold))
+                Text(title)
+                    .font(.caption2)
+            }
+            .frame(maxWidth: .infinity, minHeight: 42)
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private var settingsSheet: some View {
+        NavigationStack {
+            Form {
+                Section("顯示") {
                     Toggle("顯示轉換後文字", isOn: $showConvertedText)
-                    if showConvertedText, !decodedText.isEmpty {
-                        Text(decodedText)
-                            .font(.title3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if showConvertedText, !naturalText.isEmpty {
-                        Text("自然語言")
-                            .font(.headline)
-                        Text(naturalText)
-                            .font(.title3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                }
 
-                    Toggle("使用本地 LLM 轉成自然語言", isOn: $useLocalLLM)
+                Section("輸出與播放") {
+                    SignalControls(
+                        player: player,
+                        output: $output,
+                        wpm: $wpm,
+                        code: rawCode,
+                        displayText: displayText
+                    )
+                }
+
+                Section("自然語言") {
+                    Toggle("使用本地 LLM", isOn: $useLocalLLM)
                         .onChange(of: useLocalLLM) { _, _ in naturalText = "" }
+
                     if useLocalLLM {
                         Label(
                             language.availabilityMessage,
@@ -75,77 +202,19 @@ struct MorseKeyView: View {
                                 Text("轉成自然語言").frame(maxWidth: .infinity)
                             }
                         }
-                        .buttonStyle(.borderedProminent)
                         .disabled(decodedText.isEmpty || decodedText.contains("�") || language.isProcessing)
                     }
                 }
-
-                Circle()
-                    .fill(pressStartedAt == nil ? Color.accentColor.gradient : Color.orange.gradient)
-                    .frame(width: 190, height: 190)
-                    .overlay {
-                        VStack(spacing: 6) {
-                            Image(systemName: "hand.tap.fill")
-                                .font(.largeTitle)
-                            Text("按住發報")
-                                .font(.title2.bold())
-                            Text("短按為點，長按為劃")
-                                .font(.caption)
-                        }
-                        .foregroundStyle(.white)
-                    }
-                    .contentShape(Circle())
-                    .gesture(keyGesture)
-                    .accessibilityLabel("摩斯電鍵")
-                    .accessibilityHint("短按輸入點，長按輸入劃")
-                    .accessibilityAction(named: "輸入點") { appendSymbol(".") }
-                    .accessibilityAction(named: "輸入劃") { appendSymbol("-") }
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 10)], spacing: 10) {
-                    Button("字母間隔") {
-                        cancelAutomaticGap()
-                        appendLetterGap()
-                    }
-                        .frame(maxWidth: .infinity)
-                    Button("單字間隔") {
-                        cancelAutomaticGap()
-                        appendWordGap()
-                    }
-                        .frame(maxWidth: .infinity)
-                    Button("刪除", systemImage: "delete.left") {
-                        cancelAutomaticGap()
-                        if !rawCode.isEmpty { rawCode.removeLast() }
-                    }
-                    .frame(maxWidth: .infinity)
-                    Button("清除", role: .destructive) {
-                        cancelAutomaticGap()
-                        rawCode = ""
-                    }
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-
-                SignalControls(
-                    player: player,
-                    output: $output,
-                    wpm: $wpm,
-                    code: rawCode,
-                    displayText: displayText
-                )
             }
-            .padding()
+            .navigationTitle("輸出與轉譯")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { showSettings = false }
+                }
+            }
         }
-        .navigationTitle("摩斯密碼機")
-        .onChange(of: rawCode) { _, _ in naturalText = "" }
-        .onDisappear { cancelAutomaticGap() }
-        .alert("無法轉譯", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("好") { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .presentationDetents([.medium, .large])
     }
 
     private var keyGesture: some Gesture {
