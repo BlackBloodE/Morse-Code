@@ -1,3 +1,4 @@
+import AVFoundation
 import Observation
 import UIKit
 
@@ -16,8 +17,16 @@ final class MorsePlayer {
     var isScreenLit = false
     var overlayText: String?
     var errorMessage: String?
+    var soundEnabled = true {
+        didSet {
+            if !soundEnabled {
+                tone.stop()
+            }
+        }
+    }
 
     private let torch = TorchController()
+    private let tone = CWToneGenerator()
     private var playbackTask: Task<Void, Never>?
     private var previousScreenBrightness: CGFloat?
     private var brightnessRestoreTask: Task<Void, Never>?
@@ -105,16 +114,29 @@ final class MorsePlayer {
     }
 
     private func setSignal(_ active: Bool, output: SignalOutput) throws {
+        if !active {
+            tone.stop()
+        }
+
         switch output {
         case .screen:
             isScreenLit = active
         case .torch:
             try torch.setActive(active)
         }
+
+        if active, soundEnabled {
+            do {
+                try tone.setActive(true)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     private func finishPlayback(error: String? = nil) {
         try? torch.setActive(false)
+        tone.stop()
         isScreenLit = false
         isPlaying = false
         isPaused = false
@@ -144,6 +166,63 @@ final class MorsePlayer {
             UIScreen.main.brightness = previousScreenBrightness
             self.previousScreenBrightness = nil
             self.brightnessRestoreTask = nil
+        }
+    }
+}
+
+@MainActor
+private final class CWToneGenerator {
+    private let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private let buffer: AVAudioPCMBuffer
+    private var shutdownTask: Task<Void, Never>?
+
+    init() {
+        let sampleRate = 44_100.0
+        let frameCount = AVAudioFrameCount(sampleRate / 10)
+        let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
+        buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)!
+        buffer.frameLength = frameCount
+
+        let samples = buffer.floatChannelData![0]
+        for frame in 0..<Int(frameCount) {
+            let angle = 2 * Double.pi * 700 * Double(frame) / sampleRate
+            samples[frame] = Float(sin(angle)) * 0.22
+        }
+
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+    }
+
+    func setActive(_ active: Bool) throws {
+        guard active else {
+            stop()
+            return
+        }
+
+        shutdownTask?.cancel()
+        shutdownTask = nil
+        if !engine.isRunning {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.ambient)
+            try session.setActive(true)
+            engine.prepare()
+            try engine.start()
+        }
+        guard !player.isPlaying else { return }
+        player.scheduleBuffer(buffer, at: nil, options: .loops)
+        player.play()
+    }
+
+    func stop() {
+        player.stop()
+        shutdownTask?.cancel()
+        shutdownTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self else { return }
+            engine.stop()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            shutdownTask = nil
         }
     }
 }

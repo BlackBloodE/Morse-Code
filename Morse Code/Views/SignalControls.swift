@@ -16,6 +16,8 @@ struct SignalControls: View {
             }
             .pickerStyle(.segmented)
 
+            Toggle("CW 電報音（700 Hz）", isOn: $player.soundEnabled)
+
             HStack {
                 Text("速度")
                 Slider(value: $wpm, in: 5...30, step: 1)
