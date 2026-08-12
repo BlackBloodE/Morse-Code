@@ -285,17 +285,17 @@ struct MorseKeyView: View {
 
     private var keyGesture: some Gesture {
         DragGesture(minimumDistance: 0)
-            .onChanged { _ in
+            .onChanged { value in
                 guard pressStartedAt == nil else { return }
                 cancelAutomaticGap()
-                pressStartedAt = Date()
+                pressStartedAt = value.time
                 player.overlayText = displayText
                 player.beginManualSignal(output: output)
             }
-            .onEnded { _ in
+            .onEnded { value in
                 guard let start = pressStartedAt else { return }
                 player.endManualSignal(output: output)
-                let duration = Date().timeIntervalSince(start)
+                let duration = value.time.timeIntervalSince(start)
                 let symbol: Character = duration < MorseTiming.unitDuration(wpm: wpm) * 2 ? "." : "-"
                 appendSymbol(symbol)
                 pressStartedAt = nil
