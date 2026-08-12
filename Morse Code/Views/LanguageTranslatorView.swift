@@ -19,7 +19,7 @@ struct LanguageTranslatorView: View {
     @State private var naturalText = ""
     @State private var showConvertedText = true
     @State private var useLocalLLM = false
-    @State private var output = SignalOutput.screen
+    @State private var output = SignalOutput.torch
     @State private var wpm = 12.0
     @State private var errorMessage: String?
     @FocusState private var inputFocused: Bool

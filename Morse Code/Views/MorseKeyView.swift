@@ -4,7 +4,7 @@ struct MorseKeyView: View {
     let player: MorsePlayer
     @State private var language = LocalLanguageService()
     @State private var rawCode = ""
-    @State private var output = SignalOutput.screen
+    @State private var output = SignalOutput.torch
     @State private var wpm = 12.0
     @State private var showConvertedText = true
     @State private var useLocalLLM = false
@@ -98,59 +98,80 @@ struct MorseKeyView: View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let height = proxy.size.height
+            let ringSize = min(width, height) * 0.70
             let isPressed = pressStartedAt != nil
 
-            VStack(spacing: height * 0.08) {
+            VStack(spacing: height * 0.04) {
                 ZStack {
-                    Capsule()
+                    Circle()
                         .fill(.thinMaterial)
                         .overlay {
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            .white.opacity(isPressed ? 0.25 : 0.16),
-                                            .cyan.opacity(isPressed ? 0.24 : 0.10),
-                                            .blue.opacity(0.06)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
+                            Circle()
+                                .fill(Color.cyan.opacity(isPressed ? 0.14 : 0.06))
                         }
                         .overlay {
-                            Capsule()
-                                .stroke(
-                                    LinearGradient(
-                                        colors: [.white.opacity(0.65), .cyan.opacity(0.42), .blue.opacity(0.12)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: 2
-                                )
+                            Circle()
+                                .stroke(Color.white.opacity(0.46), lineWidth: 1.5)
                         }
 
-                    HStack(spacing: width * 0.09) {
+                    Circle()
+                        .trim(from: 0.05, to: 0.34)
+                        .stroke(
+                            Color.cyan.opacity(isPressed ? 1 : 0.72),
+                            style: StrokeStyle(lineWidth: ringSize * 0.055, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-24))
+                        .scaleEffect(isPressed ? 1.12 : 1)
+
+                    Circle()
+                        .trim(from: 0.57, to: 0.73)
+                        .stroke(
+                            Color.cyan.opacity(isPressed ? 1 : 0.72),
+                            style: StrokeStyle(lineWidth: ringSize * 0.055, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-24))
+                        .scaleEffect(isPressed ? 1.12 : 1)
+
+                    Circle()
+                        .fill(isPressed ? Color.white : Color.cyan)
+                        .frame(width: ringSize * 0.24, height: ringSize * 0.24)
+                        .overlay {
+                            Circle()
+                                .fill(Color.white.opacity(isPressed ? 0.92 : 0.28))
+                                .padding(ringSize * 0.055)
+                        }
+                        .shadow(
+                            color: .cyan.opacity(isPressed ? 0.95 : 0.55),
+                            radius: isPressed ? ringSize * 0.16 : ringSize * 0.09
+                        )
+
+                    if isPressed {
                         Circle()
-                            .fill(isPressed ? Color.white : Color.cyan)
-                            .frame(width: width * 0.15, height: width * 0.15)
-                        Capsule()
-                            .fill(isPressed ? Color.white : Color.cyan)
-                            .frame(width: width * 0.34, height: width * 0.15)
+                            .stroke(Color.cyan.opacity(0.28), lineWidth: 2)
+                            .scaleEffect(1.28)
+                            .transition(.scale.combined(with: .opacity))
                     }
-                    .shadow(color: .cyan.opacity(isPressed ? 0.85 : 0.48), radius: isPressed ? 24 : 14)
                 }
-                .frame(width: width * 0.92, height: height * 0.54)
-                .scaleEffect(isPressed ? 0.97 : 1)
-                .offset(y: isPressed ? 8 : 0)
-                .shadow(color: .cyan.opacity(isPressed ? 0.32 : 0.16), radius: isPressed ? 32 : 22, y: 14)
+                .frame(width: ringSize, height: ringSize)
+                .shadow(
+                    color: .cyan.opacity(isPressed ? 0.28 : 0.10),
+                    radius: isPressed ? ringSize * 0.22 : ringSize * 0.12
+                )
+                .offset(y: isPressed ? 5 : 0)
 
                 VStack(spacing: 4) {
                     Text(isPressed ? "發報中" : "按住發報")
                         .font(.headline)
-                    Text("短按 ·   長按 —")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        Label("短按", systemImage: "circle.fill")
+                        Label("長按", systemImage: "minus")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .symbolRenderingMode(.monochrome)
+                    .labelStyle(.titleAndIcon)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("短按輸入點，長按輸入劃")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
